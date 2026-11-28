@@ -746,6 +746,8 @@ async function pc(quiet) {
       ${row('&#129482;', '3D model maker', hs('hunyuan'), '', 'logs:hunyuan')}
       ${row('&#9881;', 'Brenebase worker', d.worker.online ? (H.worker && !H.worker.running ? 'starting' : 'on') : H.worker && H.worker.running ? 'starting' : hs('worker') === 'on' ? 'starting' : hs('worker'), toggle('worker'), 'logs:worker')}
       ${H.town && H.town.setUp ? row('&#127968;', 'Town bridge', hs('town'), toggle('town'), 'logs:town') : ''}
+      ${H.brene ? row('&#127917;', 'Brene relay (VaM)', hs('brene'), toggle('brene'), 'logs:brene') : ''}
+      ${H.viture ? row('&#128083;', 'VITURE glasses', hs('viture'), toggle('viture'), 'logs:viture').replace('not set up', 'not found') : ''}
       ${row('&#128065;', 'Picture reader', 'na', btn('vision-get', 'Get it'), 'logs:vision').replace('not set up', 'optional')}
       ${(d.worker.busy || []).length ? `<div class="dim" style="font-size:13px">Worker is on: ${d.worker.busy.map(esc).join('; ')}</div>` : ''}
     </div>` : ''}

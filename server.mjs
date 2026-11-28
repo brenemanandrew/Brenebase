@@ -36,6 +36,8 @@ import { think } from './think.mjs';
 import * as SK from './skills.mjs';
 import * as CP from './companion.mjs';
 import * as TH from './threads.mjs';
+/* every file under a pc/ folder, by its path (the Brene relay for VaM and its pictures ride along with the PC agent) */
+function pcTree(dir) { const out = {}; const walk = d => { let l = []; try { l = fs.readdirSync(path.join(path.dirname(PUB), d), { withFileTypes: true }); } catch { return; } for (const e of l) { const r = d + '/' + e.name; if (e.isDirectory()) walk(r); else out[r] = r; } }; walk(dir); return out; }
 
 const PORT = +process.env.PORT || 8080;
 const PASS = (process.env.HUB_PASSWORD || '').trim();
@@ -398,7 +400,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/login' && req.method === 'POST') { const b = await body(req); if (PASS && String(b.password || '').trim() !== PASS) return send(res, 401, { error: 'wrong password' }); res.setHeader('set-cookie', `hub=${SESSION}; HttpOnly; Path=/; Max-Age=15552000; SameSite=Lax${process.env.FLY_APP_NAME ? '; Secure' : ''}`); return send(res, 200, { ok: true }); }
 
     /* ---- files the PC installer downloads (no secrets in any of them) ---- */
-    const PCFILES = { 'worker/render-brenai.cjs': 'worker/render-brenai.cjs', 'pc/brenebase-agent.mjs': 'pc/brenebase-agent.mjs', 'pc/install-agent.ps1': 'pc/install-agent.ps1', 'worker/hub-worker.mjs': 'worker/hub-worker.mjs', 'worker/blender_ops.py': 'worker/blender_ops.py', 'parts.mjs': 'parts.mjs' };
+    const PCFILES = { 'worker/render-brenai.cjs': 'worker/render-brenai.cjs', 'pc/brenebase-agent.mjs': 'pc/brenebase-agent.mjs', 'pc/install-agent.ps1': 'pc/install-agent.ps1', 'worker/hub-worker.mjs': 'worker/hub-worker.mjs', 'worker/blender_ops.py': 'worker/blender_ops.py', 'parts.mjs': 'parts.mjs', ...pcTree('pc/brene-relay'), ...pcTree('pc/story') };
     const pcf = p.match(/^\/(?:pc-files\/)?(.+)$/); const pcKey = pcf && (p.startsWith('/pc-files/') ? pcf[1] : p === '/pc/install-agent.ps1' ? 'pc/install-agent.ps1' : null);
     /* what the PC should be running: a hash per file, so the agent can update itself */
     if (p === '/pc-files/manifest.json') { const m = {}; for (const k of Object.keys(PCFILES)) { try { m[k] = crypto.createHash('sha1').update(fs.readFileSync(path.join(path.dirname(PUB), PCFILES[k]))).digest('hex'); } catch { } } return send(res, 200, m); }

@@ -57,6 +57,11 @@ const HELPERS = {
   wizra: { label: 'Wizra bridge', file: process.env.WIZRA_BRIDGE || path.join(HOME, 'Brenai', 'wizra-bridge.mjs') },
   town: { label: 'Town bridge (Breneland townsfolk)', file: process.env.TOWN_BRIDGE || '' },
   worker: { label: 'Brenebase worker', file: path.join(BASE, 'worker', 'hub-worker.mjs'), env: { HUB_URL: HUB } },
+  /* Brene for VaM: the relay the VaM plugin talks to (Wizra, the story, the Library page, glasses and hands). Downloaded with the
+     agent's own files, started at login, restarted after an update. It reads BRENAI_PIN / BRENAI_PASSWORD from this PC's settings. */
+  brene: { label: 'Brene relay (VaM)', file: path.join(BASE, 'pc', 'brene-relay', 'brene-relay.mjs'), port: 8767 },
+  /* the VITURE glasses' head tracking helper (Python + VITURE's SDK); started by hand, since it needs the glasses plugged in */
+  viture: { label: 'VITURE glasses helper', file: process.env.VITURE_BAT || 'C:\\Viture\\start-viture.bat', port: 8766, manual: true },
 };
 const running = {};
 
@@ -191,7 +196,9 @@ async function selfUpdate() {
   if (process.env.AGENT_UPDATE === 'off') return;
   try {
     const want = await (await fetch(`${HUB}/pc-files/manifest.json`, { signal: AbortSignal.timeout(10000) })).json(); const changed = [];
-    for (const [k, rel] of Object.entries(FILES)) {
+    /* the Brene relay and its pictures: every file Brenebase lists under those folders */
+    const all = { ...FILES }; for (const k of Object.keys(want)) if (k.startsWith('pc/brene-relay/') || k.startsWith('pc/story/')) all[k] = k;
+    for (const [k, rel] of Object.entries(all)) {
       if (!want[k]) continue; const local = path.join(BASE, rel);
       const have = fs.existsSync(local) ? crypto.createHash('sha1').update(fs.readFileSync(local)).digest('hex') : '';
       if (have === want[k]) continue;
@@ -202,13 +209,14 @@ async function selfUpdate() {
     if (!changed.length) return;
     console.log('updated:', changed.join(', '));
     if (changed.some(k => k.startsWith('worker/') || k === 'parts.mjs')) { stopHelper('worker'); setTimeout(() => console.log(startHelper('worker')), 1500); }
+    if (changed.some(k => k.startsWith('pc/brene-relay/'))) { stopHelper('brene'); setTimeout(() => console.log(startHelper('brene')), 1500); }
     if (changed.includes('pc/brenebase-agent.mjs')) { stopHelper('worker'); spawn(process.execPath, [path.join(BASE, 'pc', 'brenebase-agent.mjs')], { cwd: path.join(BASE, 'pc'), detached: true, stdio: 'ignore', windowsHide: true }).unref(); setTimeout(() => process.exit(0), 500); }
   } catch { /* try again next time */ }
 }
 setTimeout(selfUpdate, 5000); setInterval(selfUpdate, 10 * 60000);
 
 /* the worker starts with the agent (at login), so jobs run without anyone tapping Start. AGENT_AUTOSTART=off turns it off. */
-if (process.env.AGENT_AUTOSTART !== 'off') console.log(startHelper('worker'));
+if (process.env.AGENT_AUTOSTART !== 'off') { console.log(startHelper('worker')); setTimeout(() => console.log(startHelper('brene')), 8000); }   /* the Brene relay too (after the first update check has fetched it) */
 
 /* ---- way 2: polling Brenebase ---- */
 const H = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' };
