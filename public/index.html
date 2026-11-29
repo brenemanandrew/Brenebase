@@ -747,6 +747,7 @@ async function pc(quiet) {
       ${row('&#9881;', 'Brenebase worker', d.worker.online ? (H.worker && !H.worker.running ? 'starting' : 'on') : H.worker && H.worker.running ? 'starting' : hs('worker') === 'on' ? 'starting' : hs('worker'), toggle('worker'), 'logs:worker')}
       ${H.town && H.town.setUp ? row('&#127968;', 'Town bridge', hs('town'), toggle('town'), 'logs:town') : ''}
       ${H.brene ? row('&#127917;', 'Brene relay (VaM)', hs('brene'), toggle('brene'), 'logs:brene') : ''}
+      ${H.brene ? `<div class="row" style="margin:0 0 6px 34px">${btn('firewall-brene', 'Let Tailscale devices in (firewall)')}</div>` : ''}
       ${H.viture ? row('&#128083;', 'VITURE glasses', hs('viture'), toggle('viture'), 'logs:viture').replace('not set up', 'not found') : ''}
       ${(() => { const v = st.vision || {}; return row('&#128065;', 'Picture reader', v.model ? 'ready' : v.downloading ? 'starting' : v.failed ? 'failed' : 'na', v.model || v.downloading ? '' : btn('vision-get', 'Get it'), 'logs:vision').replace('not set up', 'not installed').replace('&#9684; starting', '&#9684; downloading').replace('>ready<', '>&#9679; ready<'); })()}
       ${(d.worker.busy || []).length ? `<div class="dim" style="font-size:13px">Worker is on: ${d.worker.busy.map(esc).join('; ')}</div>` : ''}

@@ -136,6 +136,19 @@ async function act(action) {
     return { ok: b.code === 0 && c.code === 0, note: [a.out, b.out, c.out].join('\n').trim().slice(-1500), status: await status() };
   }
   /* a picture-reading (vision) model for LM Studio, so pictures sent to the companion can be read on this PC. Downloads in the background. */
+  /* Windows Firewall: let Tailscale devices (100.64.0.0/10) reach the Brene relay on port 8767, so VaM on another computer
+     (the NucBox) can use it. Needs admin: tried directly first; if refused, Windows asks on this PC (a UAC prompt: click Yes). */
+  if (verb === 'firewall-brene') {
+    if (process.platform !== 'win32') return { ok: false, note: 'Only needed on Windows.' };
+    const show = await run('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=Brene relay (Tailscale)']);
+    if (show.code === 0 && /8767/.test(show.out)) return { ok: true, note: 'The firewall already lets Tailscale devices reach the Brene relay (rule "Brene relay (Tailscale)").' };
+    const args = ['advfirewall', 'firewall', 'add', 'rule', 'name=Brene relay (Tailscale)', 'dir=in', 'action=allow', 'protocol=TCP', 'localport=8767', 'remoteip=100.64.0.0/10', 'profile=any'];
+    const r = await run('netsh', args);
+    if (r.code === 0) return { ok: true, note: 'Done: the firewall now lets your Tailscale devices reach the Brene relay on port 8767.' };
+    const ps = `Start-Process netsh -Verb RunAs -ArgumentList '${args.map(a => a.includes(' ') ? '"' + a + '"' : a).join(' ')}'`;
+    const e = await run('powershell', ['-NoProfile', '-Command', ps]);
+    return { ok: e.code === 0, note: e.code === 0 ? 'Windows is asking on the PC for permission (a UAC prompt). Click Yes there, then tap this button again to check.' : 'Could not add the firewall rule: ' + (r.out || e.out).slice(-300) };
+  }
   if (verb === 'vision-get') {
     if (!fs.existsSync(LMS)) return { ok: false, note: `lms not found at ${LMS}` };
     if (running.vision && !running.vision.ended) return { ok: true, note: 'Already downloading. Tap Vision log to see how far.' };
