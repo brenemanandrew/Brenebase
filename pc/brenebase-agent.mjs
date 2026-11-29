@@ -145,9 +145,13 @@ async function act(action) {
     /* plain TCP forwarding: Tailscale's web (--http) sharing only answers to the PC's full Tailscale name and gave
        "404 page not found" at 100.64.228.99:8768 (29 Nov); TCP answers on any address. The old web share is switched off first. */
     await run(ts, ['serve', '--http=8768', 'off']);
-    const r = await run(ts, ['serve', '--bg', '--tcp', '8768', 'tcp://127.0.0.1:8767']);
+    /* Tailscale versions word this differently: each form is tried until one is accepted; what each said is kept for the note */
+    const forms = [['serve', '--bg', '--tcp', '8768', 'tcp://127.0.0.1:8767'], ['serve', '--bg', '--tcp=8768', 'tcp://localhost:8767'], ['serve', '--bg', '--tcp', '8768', '8767'], ['serve', 'tcp:8768', 'tcp://127.0.0.1:8767']];
+    let r = { code: -1, out: '' }; const said = [];
+    for (const f of forms) { r = await run(ts, f); said.push(f.slice(1).join(' ') + ' -> ' + (r.code === 0 ? 'ok' : (r.out || '').trim().split('\n')[0].slice(0, 160))); if (r.code === 0) break; }
     const st = await run(ts, ['serve', 'status']);
-    const ok = r.code === 0 || /8768/.test(st.out);
+    const ok = r.code === 0 && /8768/.test(st.out);
+    if (!ok) return { ok: false, note: 'Tailscale serve did not start. Tailscale said:\n' + said.join('\n') + '\nserve status: ' + st.out.slice(-300) };
     return { ok, note: ok ? 'Tailscale now passes port 8768 to the Brene relay: VaM on another computer uses http://andrews-pc:8768.\n' + st.out.slice(-400) : 'Tailscale serve did not start: ' + (r.out || '').slice(-400) };
   }
   if (verb === 'firewall-brene') {
