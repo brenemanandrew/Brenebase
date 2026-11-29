@@ -138,6 +138,15 @@ async function act(action) {
   /* a picture-reading (vision) model for LM Studio, so pictures sent to the companion can be read on this PC. Downloads in the background. */
   /* Windows Firewall: let Tailscale devices (100.64.0.0/10) reach the Brene relay on port 8767, so VaM on another computer
      (the NucBox) can use it. Needs admin: tried directly first; if refused, Windows asks on this PC (a UAC prompt: click Yes). */
+  /* Tailscale serve: Tailscale itself passes port 8768 on this PC's Tailscale address to the Brene relay (127.0.0.1:8767).
+     Needs no firewall rule and no admin (Tailscale already may receive), so VaM on the NucBox reaches http://andrews-pc:8768. */
+  if (verb === 'serve-brene') {
+    const ts = [process.env.TAILSCALE_EXE, 'C:\\Program Files\\Tailscale\\tailscale.exe', 'tailscale'].filter(Boolean).find(p => p === 'tailscale' || fs.existsSync(p));
+    const r = await run(ts, ['serve', '--bg', '--http', '8768', 'http://127.0.0.1:8767']);
+    const st = await run(ts, ['serve', 'status']);
+    const ok = r.code === 0 || /8768/.test(st.out);
+    return { ok, note: ok ? 'Tailscale now passes port 8768 to the Brene relay: VaM on another computer uses http://andrews-pc:8768.\n' + st.out.slice(-400) : 'Tailscale serve did not start: ' + (r.out || '').slice(-400) };
+  }
   if (verb === 'firewall-brene') {
     if (process.platform !== 'win32') return { ok: false, note: 'Only needed on Windows.' };
     const show = await run('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=Brene relay (Tailscale)']);
@@ -231,6 +240,8 @@ async function selfUpdate() {
 setTimeout(selfUpdate, 5000); setInterval(selfUpdate, 10 * 60000);
 
 /* the worker starts with the agent (at login), so jobs run without anyone tapping Start. AGENT_AUTOSTART=off turns it off. */
+/* the Brene relay over Tailscale serve (no firewall change needed): set up once by itself a little after start */
+if (process.env.AGENT_AUTOSTART !== 'off' && process.platform === 'win32') setTimeout(async () => { try { console.log((await act('serve-brene')).note); } catch { } }, 20000);
 /* the picture reader (Brene's "From a picture", pictures sent to the companion): fetched once by itself when LM Studio has none */
 if (process.env.AGENT_AUTOSTART !== 'off' && process.env.VISION_AUTO !== 'off') setTimeout(async () => { try { const m = await modelState(); if (m.server && !m.vision && !running.vision) console.log((await act('vision-get')).note); } catch { } }, 60000);
 if (process.env.AGENT_AUTOSTART !== 'off') { console.log(startHelper('worker')); setTimeout(() => console.log(startHelper('brene')), 8000); }   /* the Brene relay too (after the first update check has fetched it) */
