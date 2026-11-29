@@ -142,7 +142,10 @@ async function act(action) {
      Needs no firewall rule and no admin (Tailscale already may receive), so VaM on the NucBox reaches http://andrews-pc:8768. */
   if (verb === 'serve-brene') {
     const ts = [process.env.TAILSCALE_EXE, 'C:\\Program Files\\Tailscale\\tailscale.exe', 'tailscale'].filter(Boolean).find(p => p === 'tailscale' || fs.existsSync(p));
-    const r = await run(ts, ['serve', '--bg', '--http', '8768', 'http://127.0.0.1:8767']);
+    /* plain TCP forwarding: Tailscale's web (--http) sharing only answers to the PC's full Tailscale name and gave
+       "404 page not found" at 100.64.228.99:8768 (29 Nov); TCP answers on any address. The old web share is switched off first. */
+    await run(ts, ['serve', '--http=8768', 'off']);
+    const r = await run(ts, ['serve', '--bg', '--tcp', '8768', 'tcp://127.0.0.1:8767']);
     const st = await run(ts, ['serve', 'status']);
     const ok = r.code === 0 || /8768/.test(st.out);
     return { ok, note: ok ? 'Tailscale now passes port 8768 to the Brene relay: VaM on another computer uses http://andrews-pc:8768.\n' + st.out.slice(-400) : 'Tailscale serve did not start: ' + (r.out || '').slice(-400) };
