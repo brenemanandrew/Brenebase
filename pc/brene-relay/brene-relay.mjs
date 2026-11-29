@@ -33,6 +33,9 @@ const LMSTUDIO = String(arg('--lmstudio', process.env.LMSTUDIO_URL || 'http://12
 const WIZRA = arg('--wizra', process.env.BRENE_WIZRA || (process.env.BRENAI_PIN ? 'brenai' : 'local'));
 const NAME = process.env.BRENE_NAME || 'Andrew';
 const LAN = process.argv.includes('--lan');
+// --tailnet: also listen for Andrew's own Tailscale devices (VaM on another computer reaches this PC by its Tailscale name).
+// Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48) only come from devices signed in to his tailnet, so they need no key.
+const TAILNET = process.argv.includes('--tailnet') || process.env.BRENE_TAILNET === '1';
 const KEY = crypto.randomBytes(6).toString('hex');
 const lib = new Library({ dataFile: arg('--data', path.join(HERE, 'brene-relay.json')), vamDir: arg('--vam', process.env.VAM_DIR || ''), hubApi: arg('--hub-api', undefined) });
 if (lib.vamDir) lib.scan();
@@ -153,10 +156,11 @@ const readBody = req => new Promise((ok, bad) => {
 });
 
 const isLocal = req => /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '');
+const isTailnet = a => { a = String(a || '').replace(/^::ffff:/, ''); const m = /^100\.(\d+)\./.exec(a); return (m && +m[1] >= 64 && +m[1] <= 127) || /^fd7a:115c:a1e0:/i.test(a); };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');   // inside the try: an odd address (such as "//") must not stop the relay
-    if (!isLocal(req)) {   // only reachable with --lan: the key is needed, from the link (once) or the cookie it sets
+    if (!isLocal(req) && !(TAILNET && isTailnet(req.socket.remoteAddress))) {   // only reachable with --lan or --tailnet: the key is needed, from the link (once) or the cookie it sets
       const ck = /(?:^|; )brene=([0-9a-f]+)/.exec(req.headers.cookie || ''), k = url.searchParams.get('k');
       if (k === KEY) res.setHeader('set-cookie', `brene=${KEY}; Path=/; HttpOnly; SameSite=Strict`);
       else if (!ck || ck[1] !== KEY) return send(res, 403, 'Open the link with the key that brene-relay printed when it started.', 'text/plain');
@@ -238,8 +242,9 @@ server.on('error', e => {
 // a slip in one request must not close the window for everything else (Node stops on an unhandled rejection otherwise)
 process.on('unhandledRejection', e => console.log('Brene relay: a request failed (' + ((e && e.message) || e) + ')'));
 if (typeof WebSocket === 'undefined') console.log('This Node is too old for the glasses link (' + process.version + '). Install Node 22 or newer from nodejs.org.');
-server.listen(PORT, LAN ? '0.0.0.0' : '127.0.0.1', () => {
+server.listen(PORT, LAN || TAILNET ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`Library: http://127.0.0.1:${PORT}/library` + (LAN ? `   On your phone: http://<this PC's address>:${PORT}/library?k=${KEY}` : ''));
+  if (TAILNET) console.log(`Open to your Tailscale devices: http://<this PC's Tailscale name>:${PORT}`);
   console.log(`Brene relay on http://127.0.0.1:${PORT}  (Wizra: ${WIZRA === 'brenai' ? 'brenai.fly.dev' : 'LM Studio ' + LMSTUDIO})`);
   console.log(`Hand tracking page: http://127.0.0.1:${PORT}/hands   Glasses helper expected on ${BRIDGE}`);
 });

@@ -59,7 +59,7 @@ const HELPERS = {
   worker: { label: 'Brenebase worker', file: path.join(BASE, 'worker', 'hub-worker.mjs'), env: { HUB_URL: HUB } },
   /* Brene for VaM: the relay the VaM plugin talks to (Wizra, the story, the Library page, glasses and hands). Downloaded with the
      agent's own files, started at login, restarted after an update. It reads BRENAI_PIN / BRENAI_PASSWORD from this PC's settings. */
-  brene: { label: 'Brene relay (VaM)', file: path.join(BASE, 'pc', 'brene-relay', 'brene-relay.mjs'), port: 8767 },
+  brene: { label: 'Brene relay (VaM)', file: path.join(BASE, 'pc', 'brene-relay', 'brene-relay.mjs'), port: 8767, args: ['--tailnet'] },   /* --tailnet: VaM on another computer reaches it over Tailscale */
   /* the VITURE glasses' head tracking helper (Python + VITURE's SDK); started by hand, since it needs the glasses plugged in */
   viture: { label: 'VITURE glasses helper', file: process.env.VITURE_BAT || 'C:\\Viture\\start-viture.bat', port: 8766, manual: true },
 };
@@ -91,7 +91,7 @@ function startHelper(name) {
   /* a worker left running by an earlier copy of the agent is not ours and runs old code: stop it first (Windows) */
   if (name === 'worker' && process.platform === 'win32') { try { spawnSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*hub-worker.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], { windowsHide: true, timeout: 15000 }); } catch { } }
   const bat = /\.(bat|cmd)$/i.test(h.file);
-  const p = bat ? spawn('cmd.exe', ['/c', h.file], { cwd: path.dirname(h.file), env: { ...process.env, ...(h.env || {}) }, windowsHide: true }) : spawn(process.execPath, [h.file], { cwd: path.dirname(h.file), env: { ...process.env, ...(h.env || {}) }, windowsHide: true });
+  const p = bat ? spawn('cmd.exe', ['/c', h.file], { cwd: path.dirname(h.file), env: { ...process.env, ...(h.env || {}) }, windowsHide: true }) : spawn(process.execPath, [h.file, ...(h.args || [])], { cwd: path.dirname(h.file), env: { ...process.env, ...(h.env || {}) }, windowsHide: true });
   p.startedAt = Date.now();
   p.log = []; const keep = d => { p.log.push(...String(d).split('\n').filter(Boolean)); p.log = p.log.slice(-60); };
   p.stdout.on('data', keep); p.stderr.on('data', keep); p.on('exit', (c, sig) => { p.ended = true; keep(`(stopped, code ${c}${sig ? ', ' + sig : ''})`); });
