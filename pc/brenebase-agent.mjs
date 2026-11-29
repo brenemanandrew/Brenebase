@@ -74,7 +74,7 @@ const run = (cmd, args) => new Promise(ok => {
 async function modelState() {
   try {
     const r = await fetch('http://127.0.0.1:1234/api/v0/models', { signal: AbortSignal.timeout(3000) });
-    if (r.ok) { const j = await r.json(); const loaded = (j.data || []).filter(m => m.state === 'loaded').map(m => m.id); return { server: true, loaded }; }
+    if (r.ok) { const j = await r.json(); const loaded = (j.data || []).filter(m => m.state === 'loaded').map(m => m.id); const vlm = (j.data || []).find(m => m.type === 'vlm'); return { server: true, loaded, vision: vlm ? vlm.id : '' }; }
     const r2 = await fetch('http://127.0.0.1:1234/v1/models', { signal: AbortSignal.timeout(3000) });
     return { server: r2.ok, loaded: r2.ok ? ['(server up; loaded model not reported)'] : [] };
   } catch { return { server: false, loaded: [] }; }
@@ -110,6 +110,8 @@ async function status() {
     pc: os.hostname(), at: new Date().toISOString(), uptimeMin: Math.round(os.uptime() / 60),
     model: { name: MODEL, context: +CTX, server: m.server, loaded: m.loaded, lmsFound: fs.existsSync(LMS) },
     mode: gpuMode(),
+    /* the picture reader: a vision model installed in LM Studio (loaded only while it reads a picture) */
+    vision: { model: m.vision || '', downloading: !!(running.vision && !running.vision.ended), failed: !!(running.vision && running.vision.ended && running.vision.exitCode) },
     helpers: Object.fromEntries(await Promise.all(Object.entries(HELPERS).map(async ([k, h]) => {
       const p = running[k], run = alive(p), up = h.port ? await portUp(h.port) : run;
       /* plain states: on, starting (running but not answering yet), failed (stopped with an error), off */
@@ -216,6 +218,8 @@ async function selfUpdate() {
 setTimeout(selfUpdate, 5000); setInterval(selfUpdate, 10 * 60000);
 
 /* the worker starts with the agent (at login), so jobs run without anyone tapping Start. AGENT_AUTOSTART=off turns it off. */
+/* the picture reader (Brene's "From a picture", pictures sent to the companion): fetched once by itself when LM Studio has none */
+if (process.env.AGENT_AUTOSTART !== 'off' && process.env.VISION_AUTO !== 'off') setTimeout(async () => { try { const m = await modelState(); if (m.server && !m.vision && !running.vision) console.log((await act('vision-get')).note); } catch { } }, 60000);
 if (process.env.AGENT_AUTOSTART !== 'off') { console.log(startHelper('worker')); setTimeout(() => console.log(startHelper('brene')), 8000); }   /* the Brene relay too (after the first update check has fetched it) */
 
 /* ---- way 2: polling Brenebase ---- */

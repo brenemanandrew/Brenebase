@@ -730,7 +730,7 @@ async function pc(quiet) {
   const helpers = st ? Object.entries(st.helpers).map(([k, h]) => `<div class="row" style="margin:4px 0"><span class="${h.running ? 'st-done' : 'st-waiting'}">${h.running ? 'running' : h.setUp ? 'stopped' : 'not set up'}</span><b>${esc(h.label)}</b>${h.setUp ? (h.running ? btn('stop:' + k, 'Stop') : btn('start:' + k, 'Start')) + btn('logs:' + k, 'Log') : ''}</div>`).join('') : '';
   /* plain words: each thing has one state (on, off, starting, failed) and one button */
   const H = (st && st.helpers) || {}, mode = (st && st.mode) || 'wizra';
-  const chip = state => `<span class="chip ${{ on: 'ok', starting: 'warn', failed: 'bad' }[state] || ''}" style="min-width:74px;justify-content:center">${{ on: '&#9679; on', starting: '&#9684; starting', failed: '&#10005; failed', off: '&#9675; off', na: 'not set up' }[state] || state}</span>`;
+  const chip = state => `<span class="chip ${{ on: 'ok', ready: 'ok', starting: 'warn', failed: 'bad' }[state] || ''}" style="min-width:74px;justify-content:center">${{ on: '&#9679; on', starting: '&#9684; starting', failed: '&#10005; failed', off: '&#9675; off', na: 'not set up' }[state] || state}</span>`;
   const row = (icon, name, state, button, log) => `<div class="setrow" style="margin:8px 0"><span class="ico">${icon}</span><b style="flex:1;min-width:0">${name}</b>${chip(state)}${button || ''}${log ? `<button class="sm" onclick="pcDo('${log}', this)" title="Log" aria-label="Log">&#128196;</button>` : ''}</div>`;
   const hs = k => H[k] ? (H[k].setUp ? H[k].state || (H[k].running ? 'on' : 'off') : 'na') : 'na';
   const toggle = (k, label) => H[k] && H[k].setUp ? (H[k].running ? btn('stop:' + k, 'Stop') : btn('start:' + k, H[k].state === 'failed' ? 'Retry' : 'Start')) : '';
@@ -748,7 +748,7 @@ async function pc(quiet) {
       ${H.town && H.town.setUp ? row('&#127968;', 'Town bridge', hs('town'), toggle('town'), 'logs:town') : ''}
       ${H.brene ? row('&#127917;', 'Brene relay (VaM)', hs('brene'), toggle('brene'), 'logs:brene') : ''}
       ${H.viture ? row('&#128083;', 'VITURE glasses', hs('viture'), toggle('viture'), 'logs:viture').replace('not set up', 'not found') : ''}
-      ${row('&#128065;', 'Picture reader', 'na', btn('vision-get', 'Get it'), 'logs:vision').replace('not set up', 'optional')}
+      ${(() => { const v = st.vision || {}; return row('&#128065;', 'Picture reader', v.model ? 'ready' : v.downloading ? 'starting' : v.failed ? 'failed' : 'na', v.model || v.downloading ? '' : btn('vision-get', 'Get it'), 'logs:vision').replace('not set up', 'not installed').replace('&#9684; starting', '&#9684; downloading').replace('>ready<', '>&#9679; ready<'); })()}
       ${(d.worker.busy || []).length ? `<div class="dim" style="font-size:13px">Worker is on: ${d.worker.busy.map(esc).join('; ')}</div>` : ''}
     </div>` : ''}
     <pre id="pcOut"${PCOUT ? '' : ' style="display:none"'}>${esc(PCOUT)}</pre>

@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { Library } from './library.mjs';
 import { story } from './story.mjs';
+import { readLook, readerState } from './look.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
@@ -144,12 +145,11 @@ const storyRoute = story({
 const send = (res, code, obj, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(typeof obj === 'string' ? obj : JSON.stringify(obj)); };
 // a request's JSON body: always an object (so a stray null or number cannot trip a route), and never more than about 1 MB.
 // Too much is refused with a plain message instead of cutting the connection, which used to leave the request hanging.
-const MAX_BODY = 1e6;
-const readBody = req => new Promise((ok, bad) => {
+const readBody = (req, MAX_BODY = 1e6) => new Promise((ok, bad) => {
   const parts = []; let size = 0, over = false;
   req.on('data', c => { size += c.length; if (size > MAX_BODY) { over = true; parts.length = 0; } else if (!over) parts.push(c); });
   req.on('end', () => {
-    if (over) return bad(new Error('That is too much to send at once (1 MB at most)'));
+    if (over) return bad(new Error(`That is too much to send at once (${Math.round(MAX_BODY / 1e6)} MB at most)`));
     try { const s = Buffer.concat(parts).toString('utf8'), j = s ? JSON.parse(s) : {}; ok(j && typeof j === 'object' && !Array.isArray(j) ? j : {}); } catch { bad(new Error('That was not JSON')); }
   });
   req.on('error', bad); req.on('close', () => bad(new Error('The request was cut off')));
@@ -166,6 +166,12 @@ const server = http.createServer(async (req, res) => {
       else if (!ck || ck[1] !== KEY) return send(res, 403, 'Open the link with the key that brene-relay printed when it started.', 'text/plain');
     }
     if (url.pathname.startsWith('/lib') || url.pathname === '/library' || url.pathname === '/vam') return await libRoute(req, res, url);
+    // From a picture: the picture reader on this PC describes how the character looks (look.mjs)
+    if (url.pathname === '/look/reader') return send(res, 200, await readerState(LMSTUDIO));
+    if (url.pathname === '/look/read' && req.method === 'POST') {
+      const b = await readBody(req, 16e6);
+      try { return send(res, 200, await readLook({ lm: LMSTUDIO, image64: b.image64, mime: b.mime })); } catch (e) { return send(res, 200, { error: e.message }); }
+    }
     if (url.pathname.startsWith('/story/')) return await storyRoute(req, res, url, { send, readBody });
     if (url.pathname === '/state') {
       const age = pose.at ? Date.now() - pose.at : null, fresh = age != null && age < 1000;
